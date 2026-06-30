@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a citizen registered on the Community Hero platform.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique Firebase Auth ID" },
+        "displayName": { "type": "string", "description": "User's full name" },
+        "email": { "type": "string", "description": "User's registered email address" },
+        "photoURL": { "type": "string", "description": "URL to the user's avatar image" },
+        "points": { "type": "number", "description": "Gamification points earned" },
+        "impactScore": { "type": "number", "description": "Calculated impact score" },
+        "issuesReportedCount": { "type": "number", "description": "Total issues reported by this user" },
+        "issuesResolvedCount": { "type": "number", "description": "Total issues successfully resolved by this user's reporting" },
+        "neighborhood": { "type": "string", "description": "Primary neighborhood, e.g., Green Heights" },
+        "badges": { "type": "array", "description": "List of badges earned" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName"]
+    },
+    "Issue": {
+      "title": "Issue",
+      "description": "Represents a hyperlocal community issue reported by a citizen.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "locationName": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "severity": { "type": "string" },
+        "status": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reporterAvatar": { "type": "string" },
+        "imageBefore": { "type": "string" },
+        "imageAfter": { "type": "string" },
+        "likesCount": { "type": "number" },
+        "verificationsCount": { "type": "number" },
+        "assignedTo": { "type": "string" },
+        "eta": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "locationName", "severity", "status", "reporterId", "createdAt"]
+    },
+    "Verification": {
+      "title": "Verification",
+      "description": "Represents a citizen validating a reported issue.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "issueId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "issueId", "userId", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Represents a user discussion message under a reported issue.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "issueId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userAvatar": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "issueId", "userId", "userName", "text", "createdAt"]
+    },
+    "Challenge": {
+      "title": "Challenge",
+      "description": "Community challenge for citizens to complete.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "progress": { "type": "number" },
+        "target": { "type": "number" },
+        "pointsReward": { "type": "number" },
+        "expiryDays": { "type": "number" }
+      },
+      "required": ["id", "title", "progress", "target"]
+    },
+    "FeedPost": {
+      "title": "FeedPost",
+      "description": "A social feed post showing community updates or actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorType": { "type": "string", "enum": ["official", "verified", "citizen"] },
+        "authorAvatar": { "type": "string" },
+        "timeText": { "type": "string" },
+        "title": { "type": "string" },
+        "bodyText": { "type": "string" },
+        "imageBefore": { "type": "string" },
+        "imageAfter": { "type": "string" },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "likedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "title", "bodyText", "createdAt"]
+    },
+    "EmergencyAlert": {
+      "title": "EmergencyAlert",
+      "description": "A safety, hazard, or utility emergency alert.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["urgent", "warning", "info"] },
+        "publisher": { "type": "string" },
+        "timeText": { "type": "string" },
+        "bodyText": { "type": "string" },
+        "locationName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "type", "bodyText", "createdAt"]
+    },
+    "VolunteerEvent": {
+      "title": "VolunteerEvent",
+      "description": "A community volunteer activity or drive.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "organizer": { "type": "string" },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "rewardPoints": { "type": "number" },
+        "joinedCount": { "type": "number" },
+        "maxAttendees": { "type": "number" },
+        "joinedUsers": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "organizer", "date", "time", "location", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "User profile data."
+    },
+    "/issues/{issueId}": {
+      "schema": { "$ref": "Issue" },
+      "description": "Hyperlocal community issues."
+    },
+    "/issues/{issueId}/verifications/{verificationId}": {
+      "schema": { "$ref": "Verification" },
+      "description": "Verifications for a specific issue."
+    },
+    "/issues/{issueId}/comments/{commentId}": {
+      "schema": { "$ref": "Comment" },
+      "description": "Comments left on a specific issue."
+    },
+    "/challenges/{challengeId}": {
+      "schema": { "$ref": "Challenge" },
+      "description": "Available civic challenges."
+    },
+    "/feed_posts/{postId}": {
+      "schema": { "$ref": "FeedPost" },
+      "description": "Community action feed posts."
+    },
+    "/volunteer_events/{eventId}": {
+      "schema": { "$ref": "VolunteerEvent" },
+      "description": "Local volunteering events and drives."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "EmergencyAlert" },
+      "description": "Broadcast emergency or public safety alerts."
+    }
+  }
+}

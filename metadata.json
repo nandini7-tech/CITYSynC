@@ -1,0 +1,6 @@
+{
+  "name": "CITYSynC",
+  "description": "A hyperlocal problem solver platform enabling citizens to report, validate, track, and resolve community issues collaboratively.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

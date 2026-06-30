@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@variant dark (&:where(.dark, .dark *));
+
+/* Large Text Mode Accessibility Rules */
+.accessibility-large-text {
+  font-size: 130% !important;
+}
+
+.accessibility-large-text h1,
+.accessibility-large-text .text-2xl,
+.accessibility-large-text .text-3xl {
+  font-size: 2.25rem !important;
+  line-height: 1.25 !important;
+}
+
+.accessibility-large-text h2,
+.accessibility-large-text h3,
+.accessibility-large-text .text-lg,
+.accessibility-large-text .text-xl {
+  font-size: 1.75rem !important;
+  line-height: 1.3 !important;
+}
+
+.accessibility-large-text p,
+.accessibility-large-text span,
+.accessibility-large-text button,
+.accessibility-large-text input,
+.accessibility-large-text textarea,
+.accessibility-large-text .text-xs,
+.accessibility-large-text .text-sm {
+  font-size: 16px !important;
+  line-height: 1.6 !important;
+}
+
+.accessibility-large-text .text-\[10px\],
+.accessibility-large-text .text-\[11px\],
+.accessibility-large-text .text-\[8px\],
+.accessibility-large-text .text-\[9px\] {
+  font-size: 14.5px !important;
+}
+
+/* Custom Scrollbar */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.25);
+  border-radius: 4px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 163, 175, 0.45);
+}

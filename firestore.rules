@@ -1,0 +1,190 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net - Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // 1. User Validation Helpers
+    function isValidUser(user) {
+      return user.keys().hasAll(['uid', 'email', 'displayName'])
+        && user.uid == request.auth.uid
+        && user.email is string && user.email.size() <= 200
+        && user.displayName is string && user.displayName.size() <= 100;
+    }
+
+    // 2. Issue Validation Helpers
+    function isValidIssue(issue) {
+      return issue.keys().hasAll(['title', 'category', 'locationName', 'severity', 'status', 'createdAt'])
+        && (!('reporterId' in issue) || issue.reporterId is string)
+        && (!('id' in issue) || isValidId(issue.id))
+        && issue.title is string && issue.title.size() <= 150
+        && issue.category is string && issue.category.size() <= 50
+        && issue.locationName is string && issue.locationName.size() <= 200
+        && issue.severity is string && (issue.severity == 'Low' || issue.severity == 'Medium' || issue.severity == 'High')
+        && issue.status is string && (issue.status == 'Reported' || issue.status == 'AI Classified' || issue.status == 'Verified' || issue.status == 'In Progress' || issue.status == 'Resolved');
+    }
+
+    // 3. Verification Validation Helpers
+    function isValidVerification(verification) {
+      return verification.keys().hasAll(['id', 'issueId', 'userId', 'createdAt'])
+        && isValidId(verification.id)
+        && isValidId(verification.issueId)
+        && verification.userId == request.auth.uid;
+    }
+
+    // 4. Comment Validation Helpers
+    function isValidComment(comment) {
+      return comment.keys().hasAll(['id', 'issueId', 'userId', 'userName', 'text', 'createdAt'])
+        && isValidId(comment.id)
+        && isValidId(comment.issueId)
+        && comment.userId == request.auth.uid
+        && comment.text is string && comment.text.size() <= 1000;
+    }
+
+    // 5. Feed Post Comment Validation Helpers
+    function isValidFeedPostComment(comment) {
+      return comment.keys().hasAll(['userId', 'userName', 'text', 'createdAt'])
+        && comment.userId == request.auth.uid
+        && comment.userName is string && comment.userName.size() <= 150
+        && comment.text is string && comment.text.size() <= 1500;
+    }
+
+    // --- RULES FOR COLLECTIONS ---
+
+    // Users Collection
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidUser(request.resource.data);
+      allow update: if isOwner(userId)
+                    && isValidUser(request.resource.data)
+                    && request.resource.data.email == resource.data.email
+                    && request.resource.data.uid == resource.data.uid
+                    && (
+                      // Action: Edit/Update profile details
+                      (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phone', 'neighborhood', 'emergencyContact', 'updatedAt', 'smsSubscribed', 'whatsappSubscribed']))
+                      // Action: Earn points / reports increment
+                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points', 'issuesReportedCount', 'issuesResolvedCount', 'updatedAt']))
+                    );
+      allow delete: if false; // Users cannot be deleted from the client
+    }
+
+    // Issues Collection
+    match /issues/{issueId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+                    && isValidId(issueId)
+                    && isValidIssue(request.resource.data)
+                    && ('reporterId' in request.resource.data)
+                    && (request.resource.data.reporterId == request.auth.uid || request.resource.data.reporterId.matches('^system_seed'))
+                    && (request.resource.data.createdAt is string || request.resource.data.reporterId.matches('^system_seed'));
+      allow update: if isSignedIn()
+                    && isValidIssue(request.resource.data)
+                    // Ensure core immutable fields don't change if they exist in the document
+                    && (!('id' in resource.data) || !('id' in request.resource.data) || request.resource.data.id == resource.data.id)
+                    && (!('reporterId' in resource.data) || !('reporterId' in request.resource.data) || request.resource.data.reporterId == resource.data.reporterId)
+                    && (!('createdAt' in resource.data) || !('createdAt' in request.resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+                    && (
+                      // Action: Initialize ID right after addDoc creation
+                      (!('id' in resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id']))
+                      // Action: Edit/Update details by reporter
+                      || (
+                        ('reporterId' in resource.data) && isOwner(resource.data.reporterId)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'description', 'category', 'locationName', 'severity', 'updatedAt'])
+                      )
+                      // Action: Add verification vote or like
+                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verificationsCount', 'likesCount', 'status', 'updatedAt', 'likedBy', 'verifiedBy']))
+                      // Action: Update status (if they are a community authority - or simulated for user presentation)
+                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignedTo', 'eta', 'imageAfter', 'updatedAt']))
+                    );
+      allow delete: if request.auth != null;
+    }
+
+    // Issue Verifications Subcollection
+    match /issues/{issueId}/verifications/{verificationId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+                    && isValidId(issueId)
+                    && isValidId(verificationId)
+                    && isValidVerification(request.resource.data)
+                    && request.resource.data.createdAt is string;
+      allow update: if false; // Verifications are immutable once created
+      allow delete: if isSignedIn() && request.auth.uid == resource.data.userId;
+    }
+
+    // Issue Comments Subcollection
+    match /issues/{issueId}/comments/{commentId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+                    && isValidId(issueId)
+                    && isValidId(commentId)
+                    && isValidComment(request.resource.data)
+                    && request.resource.data.createdAt is string;
+      allow update: if isSignedIn()
+                    && request.auth.uid == resource.data.userId
+                    && isValidComment(request.resource.data)
+                    && request.resource.data.id == resource.data.id
+                    && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSignedIn() && (request.auth.uid == resource.data.userId || isOwner(get(/databases/$(database)/documents/issues/$(issueId)).data.reporterId));
+    }
+
+    // Challenges Collection (Admin-populated, read-only for clients except incrementing progress)
+    match /challenges/{challengeId} {
+      allow read: if isSignedIn();
+      allow create, delete: if false;
+      allow update: if isSignedIn()
+                    && request.resource.data.id == resource.data.id
+                    && request.resource.data.title == resource.data.title
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress']);
+    }
+
+    // Feed Posts Collection
+    match /feed_posts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn();
+
+      // Feed Posts Comments Subcollection
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+                      && isValidFeedPostComment(request.resource.data)
+                      && request.resource.data.createdAt is string;
+        allow update: if false; // comments are currently not updated by clients
+        allow delete: if isSignedIn() && request.auth.uid == resource.data.userId;
+      }
+    }
+
+    // Volunteer Events Collection
+    match /volunteer_events/{eventId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn();
+    }
+
+    // Alerts Collection
+    match /alerts/{alertId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn();
+    }
+  }
+}
