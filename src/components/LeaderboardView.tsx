@@ -5,9 +5,10 @@ import { UserProfile } from '../types';
 interface LeaderboardViewProps {
   user: UserProfile | null;
   usersList?: UserProfile[];
+  onUserClick?: (userId: string) => void;
 }
 
-export default function LeaderboardView({ user, usersList = [] }: LeaderboardViewProps) {
+export default function LeaderboardView({ user, usersList = [], onUserClick }: LeaderboardViewProps) {
   const [timeframe, setTimeframe] = useState<'week' | 'month' | 'all'>('week');
 
   const reportedCount = user?.issuesReportedCount || 0;
@@ -22,6 +23,7 @@ export default function LeaderboardView({ user, usersList = [] }: LeaderboardVie
 
   // Map real Firestore users into leaderboard cards
   const realLeaderboardItems = usersList.map(u => ({
+    uid: u.uid,
     name: u.displayName || 'Citizen Hero',
     score: u.points || 0,
     reported: u.issuesReportedCount || 0,
@@ -104,7 +106,8 @@ export default function LeaderboardView({ user, usersList = [] }: LeaderboardVie
                   {leaderboardUsers.map((lbUser) => (
                     <tr 
                       key={lbUser.rank}
-                      className={`text-xs font-semibold ${
+                      onClick={() => onUserClick?.(lbUser.uid)}
+                      className={`text-xs font-semibold cursor-pointer transition-all hover:bg-gray-50 dark:hover:bg-zinc-800/40 ${
                         lbUser.isSelf 
                           ? 'bg-blue-50/40 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 font-bold' 
                           : 'text-gray-600 dark:text-zinc-300'
@@ -128,9 +131,10 @@ export default function LeaderboardView({ user, usersList = [] }: LeaderboardVie
                         <img 
                           src={lbUser.avatar} 
                           alt={lbUser.name} 
-                          className="h-8 w-8 rounded-full border border-gray-100 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+                          className="h-8 w-8 rounded-full border border-gray-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 object-cover"
+                          referrerPolicy="no-referrer"
                         />
-                        <span className="font-extrabold">{lbUser.name}</span>
+                        <span className="font-extrabold hover:text-blue-600 dark:hover:text-blue-400 transition-colors">{lbUser.name}</span>
                       </td>
 
                       {/* Score */}

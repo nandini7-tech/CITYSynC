@@ -1,4 +1,4 @@
-export type LanguageCode = 'en' | 'hi' | 'kn' | 'ta' | 'te' | 'mr' | 'bn';
+export type LanguageCode = 'en' | 'hi' | 'kn' | 'ta' | 'te' | 'mr' | 'bn' | 'or' | 'ml' | 'gu' | 'pa';
 
 export interface Language {
   code: LanguageCode;
@@ -14,7 +14,11 @@ export const INDIAN_LANGUAGES: Language[] = [
   { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்', flag: '🇮🇳' },
   { code: 'te', name: 'Telugu', nativeName: 'తెలుగు', flag: '🇮🇳' },
   { code: 'mr', name: 'Marathi', nativeName: 'मराठी', flag: '🇮🇳' },
-  { code: 'bn', name: 'Bengali', nativeName: 'বাংলা', flag: '🇮🇳' }
+  { code: 'bn', name: 'Bengali', nativeName: 'বাংলা', flag: '🇮🇳' },
+  { code: 'or', name: 'Odia', nativeName: 'ଓଡ଼ିଆ', flag: '🇮🇳' },
+  { code: 'ml', name: 'Malayalam', nativeName: 'മലയാളം', flag: '🇮🇳' },
+  { code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી', flag: '🇮🇳' },
+  { code: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ', flag: '🇮🇳' }
 ];
 
 export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
@@ -178,5 +182,97 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     nearbyHazards: 'কাছাকাছি বিপদ',
     urgentAction: 'জরুরী পদক্ষেপ প্রয়োজন',
     needSupport: 'পৌরসভার সহায়তা প্রয়োজন?'
+  },
+  or: {
+    dashboard: 'ନାଗରିକ ଡ୍ୟାସବୋର୍ଡ',
+    activeIssues: 'ସକ୍ରିୟ ସମସ୍ୟା ଗୁଡ଼ିକ',
+    reportedIssues: 'ରିପୋର୍ଟ ହୋଇଥିବା ସମସ୍ୟା',
+    resolvedIssues: 'ସମାଧାନ ହୋଇଥିବା ସମସ୍ୟା',
+    emergencyAlerts: 'জরুরী ସୂଚନା',
+    reportIssue: 'ରିପୋର୍ଟ କରନ୍ତୁ',
+    communityFeed: 'ସାମାଜିକ ଫିଡ୍',
+    leaderboard: 'ଲିଡରବୋର୍ଡ',
+    analytics: 'ବିଶ୍ଳେଷଣ',
+    volunteer: 'ସ୍ୱେଚ୍ଛାସେବୀ',
+    alerts: 'ସତର୍କତା',
+    settings: 'ସେଟିଂସ',
+    logout: 'ଲଗ୍ ଆଉଟ୍',
+    selectLanguage: 'ଭାଷା ଚୟନ କରନ୍ତୁ',
+    welcomeBack: 'ସ୍ୱାଗତ',
+    citizenScore: 'ନାଗରିକ ପ୍ରଭାବ ସ୍କୋର',
+    reportedByMe: 'ମୋ ଦ୍ୱାରା ରିପୋର୍ଟ',
+    recentActivity: 'ସାମ୍ପ୍ରତିକ କାର୍ଯ୍ୟକଳାପ',
+    nearbyHazards: 'ନିକଟସ୍ଥ ବିପଦ',
+    urgentAction: 'ତୁରନ୍ତ କାର୍ଯ୍ୟାନୁଷ୍ଠାନ ଆବଶ୍ୟକ',
+    needSupport: 'ପୌରପାଳିକା ସହାୟତା ଦରକାର କି?'
+  },
+  ml: {
+    dashboard: 'സിവിക് ഡാഷ്‌ബോർഡ്',
+    activeIssues: 'സജീവ സിവിക് പ്രശ്നങ്ങൾ',
+    reportedIssues: 'റിപ്പോർട്ട് ചെയ്ത പ്രശ്നങ്ങൾ',
+    resolvedIssues: 'പരിഹരിച്ച പ്രശ്നങ്ങൾ',
+    emergencyAlerts: 'അടിയന്തിര ജാഗ്രതാ നിർദ്ദേശങ്ങൾ',
+    reportIssue: 'പ്രശ്നം റിപ്പോർട്ട് ചെയ്യുക',
+    communityFeed: 'കമ്മ്യൂണിറ്റി ഫീഡ്',
+    leaderboard: 'ലീഡർബോർഡ്',
+    analytics: 'അനലിറ്റിക്സ്',
+    volunteer: 'വോളന്റിയർ',
+    alerts: 'അലർട്ടുകൾ',
+    settings: 'ക്രമീകരണങ്ങൾ',
+    logout: 'ലോഗ് ഔട്ട്',
+    selectLanguage: 'ഭാഷ തിരഞ്ഞെടുക്കുക',
+    welcomeBack: 'വീണ്ടും സ്വാഗതം',
+    citizenScore: 'സിറ്റിസൺ സ്കോർ',
+    reportedByMe: 'ഞാൻ റിപ്പോർട്ട് ചെയ്തത്',
+    recentActivity: 'സമീപകാല പ്രവർത്തനങ്ങൾ',
+    nearbyHazards: 'അടുത്തുള്ള അപകടങ്ങൾ',
+    urgentAction: 'അടിയന്തിര നടപടി ആവശ്യമാണ്',
+    needSupport: 'മുനിസിപ്പൽ സഹായം ആവശ്യമുണ്ടോ?'
+  },
+  gu: {
+    dashboard: 'નાગરિક ડેશબોર્ડ',
+    activeIssues: 'સક્રિય નાગરિક સમસ્યાઓ',
+    reportedIssues: 'અહેવાલ થયેલ સમસ્યાઓ',
+    resolvedIssues: 'ઉકેલાયેલ સમસ્યાઓ',
+    emergencyAlerts: 'ઇમરજન્સી એલર્ટ્સ',
+    reportIssue: 'સમસ્યાની જાણ કરો',
+    communityFeed: 'સમુદાય ફીડ',
+    leaderboard: 'લીડરબોર્ડ',
+    analytics: 'વિશ્લેષણ',
+    volunteer: 'સ્વયંસેવક',
+    alerts: 'એલર્ટ્સ',
+    settings: 'સેટિંગ્સ',
+    logout: 'લોગ આઉટ',
+    selectLanguage: 'ભાષા પસંદ કરો',
+    welcomeBack: 'સ્વાગત છે',
+    citizenScore: 'નાગરિક પ્રભાવ સ્કોર',
+    reportedByMe: 'મારા દ્વારા અહેવાલ',
+    recentActivity: 'તાજેતરની પ્રવૃત્તિ',
+    nearbyHazards: 'નજીકના જોખમો',
+    urgentAction: 'તાકીદના પગલાં જરૂરી',
+    needSupport: 'મ્યુનિસિપલ સપોર્ટની જરૂર છે?'
+  },
+  pa: {
+    dashboard: 'ਨਾਗਰਿਕ ਡੈਸ਼ਬੋਰਡ',
+    activeIssues: 'ਸਰਗਰਮ ਨਾਗਰਿਕ ਮੁੱਦੇ',
+    reportedIssues: 'ਰਿਪੋਰਟ ਕੀਤੇ ਮੁੱਦੇ',
+    resolvedIssues: 'ਹੱਲ ਕੀਤੇ ਮੁੱਦੇ',
+    emergencyAlerts: 'ਐਮਰਜੈਂਸੀ ਅਲਰਟ',
+    reportIssue: 'ਮੁੱਦੇ ਦੀ ਰਿਪੋਰਟ ਕਰੋ',
+    communityFeed: 'ਭਾਈਚਾਰਕ ਫੀਡ',
+    leaderboard: 'ਲੀਡਰਬੋਰਡ',
+    analytics: 'ਵਿਸ਼ਲੇषਣ',
+    volunteer: 'ਵਲੰਟੀਅਰ',
+    alerts: 'ਅਲਰਟ',
+    settings: 'ਸੈਟਿੰਗਾਂ',
+    logout: 'ਲੌਗ ਆਉਟ',
+    selectLanguage: 'ਭਾਸ਼ਾ ਚੁਣੋ',
+    welcomeBack: 'ਜੀ ਆਇਆਂ ਨੂੰ',
+    citizenScore: 'ਨਾਗਰਿਕ ਪ੍ਰਭਾਵ ਸਕੋਰ',
+    reportedByMe: 'ਮੇਰੇ ਦੁਆਰਾ ਰਿਪੋਰਟ ਕੀਤਾ',
+    recentActivity: 'ਹਾਲੀਆ ਸਰਗਰਮੀ',
+    nearbyHazards: 'ਨੇੜਲੇ ਖ਼ਤਰੇ',
+    urgentAction: 'ਤੁਰੰਤ ਕਾਰਵਾਈ ਦੀ ਲੋੜ ਹੈ',
+    needSupport: 'ਨਗਰ ਪਾਲਿਕਾ ਸਹਾਇਤਾ ਚਾਹੀਦੀ ਹੈ?'
   }
 };

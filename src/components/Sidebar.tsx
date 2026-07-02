@@ -116,10 +116,10 @@ export default function Sidebar({
               id={`nav-link-${item.id}`}
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl text-sm transition-all duration-300 transform active:scale-95 cursor-pointer ${
                 isActive 
-                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-semibold' 
-                  : 'text-gray-500 dark:text-zinc-400 hover:bg-gray-50 dark:hover:bg-zinc-800/50 hover:text-gray-900 dark:hover:text-zinc-100'
+                  ? 'bg-gradient-to-r from-blue-500/10 to-indigo-500/5 dark:from-blue-500/15 dark:to-indigo-500/10 border-l-4 border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400 font-extrabold shadow-[inset_0_1.5px_3px_rgba(255,255,255,0.45),0_4px_12px_rgba(59,130,246,0.06)]' 
+                  : 'text-gray-500 dark:text-zinc-400 hover:bg-gray-50/80 dark:hover:bg-zinc-800/40 hover:text-gray-900 dark:hover:text-zinc-100 font-semibold'
               }`}
             >
               <IconComponent className={`h-4.5 w-4.5 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400 dark:text-zinc-500'}`} />

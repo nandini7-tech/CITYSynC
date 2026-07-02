@@ -12,7 +12,11 @@ import {
   BarChart3, 
   ShieldAlert, 
   Moon, 
-  Sun 
+  Sun,
+  TrendingUp,
+  Users,
+  Bell,
+  AlertTriangle
 } from 'lucide-react';
 
 // Components
@@ -28,6 +32,7 @@ import VolunteerFeedView from './components/VolunteerFeedView';
 import AlertsView from './components/AlertsView';
 import SettingsView from './components/SettingsView';
 import ReportIssueView from './components/ReportIssueView';
+import ProfileModal from './components/ProfileModal';
 
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -44,6 +49,7 @@ export default function App() {
   });
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
+  const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
   const [language, setLanguage] = useState<LanguageCode>(() => {
     return (localStorage.getItem('citysync_language') as LanguageCode) || 'en';
   });
@@ -165,6 +171,58 @@ export default function App() {
 
     fetchLocation();
   }, []);
+
+  const recalibrateLocation = (onSuccess?: (loc: UserLocation) => void) => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const gpsLat = position.coords.latitude;
+          const gpsLng = position.coords.longitude;
+          
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${gpsLat}&lon=${gpsLng}`);
+            if (res.ok) {
+              const geodata = await res.json();
+              const address = geodata.address || {};
+              const resolvedCity = address.city || address.town || address.village || address.state_district || 'New Delhi';
+              const resolvedRegion = address.state || 'Delhi';
+              const resolvedNeighbourhood = address.suburb || address.neighbourhood || address.residential || address.road || resolvedCity;
+              
+              const newLoc: UserLocation = {
+                lat: gpsLat,
+                lng: gpsLng,
+                city: resolvedCity,
+                region: resolvedRegion,
+                neighborhood: resolvedNeighbourhood
+              };
+              setUserLocation(newLoc);
+              onSuccess?.(newLoc);
+              return;
+            }
+          } catch (e) {
+            console.warn("Recalibrate reverse geocoding failed, using coordinates:", e);
+          }
+          
+          const basicLoc: UserLocation = {
+            lat: gpsLat,
+            lng: gpsLng,
+            city: 'Your Location',
+            region: 'India',
+            neighborhood: 'High Accuracy GPS'
+          };
+          setUserLocation(basicLoc);
+          onSuccess?.(basicLoc);
+        },
+        (error) => {
+          console.error("Satellite GPS failed:", error);
+          alert("Could not retrieve precise satellite GPS data. Please verify your device's location services and browser permissions.");
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    } else {
+      alert("High-accuracy satellite GPS tracking is not supported by your browser.");
+    }
+  };
 
   // Apply dark mode styling to root HTML document element
   useEffect(() => {
@@ -357,6 +415,7 @@ export default function App() {
             issues={issues} 
             selectedIssue={selectedIssue} 
             onSelectIssue={setSelectedIssue} 
+            onUserClick={(userId) => setViewingProfileUserId(userId)}
           />
         );
       case 'map':
@@ -368,13 +427,14 @@ export default function App() {
               setActiveTab('issues');
             }} 
             userLocation={userLocation}
+            onRecalibrateLocation={recalibrateLocation}
           />
         );
       case 'feed':
         return <FeedView user={user} />;
       case 'challenges':
       case 'leaderboard':
-        return <LeaderboardView user={user} usersList={usersList} />;
+        return <LeaderboardView user={user} usersList={usersList} onUserClick={(userId) => setViewingProfileUserId(userId)} />;
       case 'analytics':
         return <AnalyticsView issues={issues} />;
       case 'volunteer':
@@ -504,60 +564,119 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar (hidden on desktop, visible on mobile) */}
-      <nav className="flex md:hidden items-center justify-around bg-white dark:bg-zinc-900 border-t border-gray-100 dark:border-zinc-800/80 py-2.5 px-2 shrink-0 shadow-lg pb-safe">
+      <nav className="flex md:hidden items-center gap-6 bg-white dark:bg-zinc-900 border-t border-gray-100 dark:border-zinc-800/80 py-2.5 px-4 shrink-0 shadow-lg pb-safe overflow-x-auto scrollbar-none flex-nowrap select-none">
         {/* Home */}
         <button
           onClick={() => setActiveTab('home')}
-          className={`flex flex-col items-center gap-0.5 text-center transition-all ${
-            activeTab === 'home' ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'home' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
           }`}
         >
-          <Home className="h-5 w-5" />
-          <span className="text-[10px] tracking-tight">{TRANSLATIONS[language]?.dashboard?.split(' ')[0] || 'Home'}</span>
+          <Home className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">{TRANSLATIONS[language]?.dashboard?.split(' ')[0] || 'Home'}</span>
         </button>
 
         {/* Map */}
         <button
           onClick={() => setActiveTab('map')}
-          className={`flex flex-col items-center gap-0.5 text-center transition-all ${
-            activeTab === 'map' ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'map' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
           }`}
         >
-          <Map className="h-5 w-5" />
-          <span className="text-[10px] tracking-tight">Map</span>
+          <Map className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">Map</span>
         </button>
 
-        {/* Report Center Action Button */}
+        {/* Issues */}
         <button
-          onClick={() => setActiveTab('report-wizard')}
-          className="flex flex-col items-center justify-center -mt-6 h-12 w-12 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg shadow-blue-500/30 border-4 border-white dark:border-zinc-950 transition-all transform active:scale-95"
-          title="Report Civic Issue"
+          onClick={() => setActiveTab('issues')}
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'issues' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          }`}
         >
-          <Plus className="h-6 w-6 stroke-[3]" />
+          <AlertTriangle className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">{TRANSLATIONS[language]?.activeIssues || 'Issues'}</span>
         </button>
 
         {/* Feed */}
         <button
           onClick={() => setActiveTab('feed')}
-          className={`flex flex-col items-center gap-0.5 text-center transition-all ${
-            activeTab === 'feed' ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'feed' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
           }`}
         >
-          <MessageSquare className="h-5 w-5" />
-          <span className="text-[10px] tracking-tight">{TRANSLATIONS[language]?.communityFeed?.split(' ')[0] || 'Feed'}</span>
+          <MessageSquare className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">{TRANSLATIONS[language]?.communityFeed?.split(' ')[0] || 'Feed'}</span>
+        </button>
+
+        {/* Report Center Action Button */}
+        <button
+          onClick={() => setActiveTab('report-wizard')}
+          className="flex flex-col items-center justify-center h-10 w-10 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-md shadow-blue-500/30 shrink-0 transition-all transform active:scale-95"
+          title="Report Civic Issue"
+        >
+          <Plus className="h-5 w-5 stroke-[3]" />
+        </button>
+
+        {/* Volunteer */}
+        <button
+          onClick={() => setActiveTab('volunteer')}
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'volunteer' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          }`}
+        >
+          <Users className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">{TRANSLATIONS[language]?.volunteer || 'Volunteer'}</span>
+        </button>
+
+        {/* Analysis */}
+        <button
+          onClick={() => setActiveTab('analytics')}
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'analytics' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          }`}
+        >
+          <TrendingUp className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">{TRANSLATIONS[language]?.analytics || 'Analysis'}</span>
+        </button>
+
+        {/* Alerts */}
+        <button
+          onClick={() => setActiveTab('alerts')}
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'alerts' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          }`}
+        >
+          <Bell className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">{TRANSLATIONS[language]?.alerts || 'Alerts'}</span>
         </button>
 
         {/* Leaderboard */}
         <button
           onClick={() => setActiveTab('leaderboard')}
-          className={`flex flex-col items-center gap-0.5 text-center transition-all ${
-            activeTab === 'leaderboard' ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-400 dark:text-zinc-500 font-semibold'
+          className={`flex flex-col items-center gap-0.5 text-center shrink-0 transition-all ${
+            activeTab === 'leaderboard' ? 'text-blue-600 dark:text-blue-400 font-bold scale-105' : 'text-gray-400 dark:text-zinc-500 font-semibold'
           }`}
         >
-          <BarChart3 className="h-5 w-5" />
-          <span className="text-[10px] tracking-tight">{TRANSLATIONS[language]?.leaderboard || 'Leader'}</span>
+          <BarChart3 className="h-4.5 w-4.5" />
+          <span className="text-[9px] tracking-tight">Leader</span>
         </button>
       </nav>
+
+      {/* Global Profile Inspector Modal */}
+      {viewingProfileUserId && (
+        <ProfileModal
+          userId={viewingProfileUserId}
+          currentUser={user}
+          usersList={usersList}
+          issues={issues}
+          onClose={() => setViewingProfileUserId(null)}
+          onSelectIssue={(issue) => {
+            setSelectedIssue(issue);
+            setActiveTab('issues');
+          }}
+        />
+      )}
 
     </div>
   );

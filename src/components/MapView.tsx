@@ -7,13 +7,27 @@ interface MapViewProps {
   issues: Issue[];
   onSelectIssue: (issue: Issue) => void;
   userLocation?: UserLocation | null;
+  onRecalibrateLocation?: (onSuccess?: (loc: UserLocation) => void) => void;
 }
 
-export default function MapView({ issues, onSelectIssue, userLocation }: MapViewProps) {
+export default function MapView({ issues, onSelectIssue, userLocation, onRecalibrateLocation }: MapViewProps) {
   const [filter, setFilter] = useState<string>('All');
+  const [loadingGps, setLoadingGps] = useState(false);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
+
+  const handleRecalibrate = () => {
+    if (onRecalibrateLocation) {
+      setLoadingGps(true);
+      onRecalibrateLocation((newLoc) => {
+        setLoadingGps(false);
+        if (mapInstanceRef.current) {
+          mapInstanceRef.current.setView([newLoc.lat, newLoc.lng], 16);
+        }
+      });
+    }
+  };
 
   // Filter issues for map representation
   const activeMapIssues = issues.filter(i => filter === 'All' || i.category === filter);
@@ -193,6 +207,28 @@ export default function MapView({ issues, onSelectIssue, userLocation }: MapView
           <Compass className="h-4.5 w-4.5 text-blue-500" />
           <span> {userLocation?.city || 'Ranchi'}, {userLocation?.neighborhood || 'Local Area'}</span>
         </div>
+
+        {/* Floating high-accuracy recalibrate GPS button in top-right */}
+        {onRecalibrateLocation && (
+          <button
+            id="map-track-gps-btn"
+            onClick={handleRecalibrate}
+            disabled={loadingGps}
+            className="absolute top-4 right-4 bg-white/95 dark:bg-zinc-900/95 hover:bg-gray-50 dark:hover:bg-zinc-800 text-blue-600 dark:text-blue-400 px-3.5 py-2.5 rounded-2xl border border-gray-100 dark:border-zinc-800 shadow-md flex items-center gap-2 z-10 font-bold text-xs transition-all active:scale-95 cursor-pointer"
+          >
+            {loadingGps ? (
+              <>
+                <span className="h-3.5 w-3.5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></span>
+                <span>Finding Satellite GPS...</span>
+              </>
+            ) : (
+              <>
+                <span className="text-emerald-500">🎯</span>
+                <span>Track Exact GPS</span>
+              </>
+            )}
+          </button>
+        )}
 
         {/* MAP LEGEND OVERLAY */}
         <div className="absolute bottom-4 left-4 bg-white/95 dark:bg-zinc-900/95 p-4 rounded-2xl border border-gray-100 dark:border-zinc-800 shadow-md flex flex-col gap-2 z-10 text-xs font-bold text-gray-500 dark:text-zinc-400 w-44 pointer-events-none">

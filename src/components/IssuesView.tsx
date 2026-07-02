@@ -11,7 +11,8 @@ import {
   Send,
   Eye,
   Trash2,
-  Calendar
+  Calendar,
+  MoreVertical
 } from 'lucide-react';
 import { 
   collection, 
@@ -23,7 +24,9 @@ import {
   query, 
   orderBy, 
   arrayUnion, 
-  arrayRemove 
+  arrayRemove,
+  getDoc,
+  deleteDoc
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { Issue, IssueCategory, IssueSeverity, IssueStatus, Comment, UserProfile } from '../types';
@@ -33,9 +36,10 @@ interface IssuesViewProps {
   issues: Issue[];
   selectedIssue: Issue | null;
   onSelectIssue: (issue: Issue | null) => void;
+  onUserClick?: (userId: string) => void;
 }
 
-export default function IssuesView({ user, issues, selectedIssue, onSelectIssue }: IssuesViewProps) {
+export default function IssuesView({ user, issues, selectedIssue, onSelectIssue, onUserClick }: IssuesViewProps) {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
@@ -49,6 +53,97 @@ export default function IssuesView({ user, issues, selectedIssue, onSelectIssue 
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [detailsTab, setDetailsTab] = useState<'overview' | 'timeline' | 'comments'>('overview');
+
+  // Interactive options and profiles state
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [clickedUser, setClickedUser] = useState<{
+    uid: string;
+    displayName: string;
+    photoURL?: string;
+    points?: number;
+    issuesReportedCount?: number;
+    issuesResolvedCount?: number;
+  } | null>(null);
+  const [viewingProfileModal, setViewingProfileModal] = useState(false);
+
+  // Utility to format relative time dynamically
+  const getRelativeTime = (dateStr?: string) => {
+    if (!dateStr) return 'Just now';
+    try {
+      const created = new Date(dateStr);
+      const diffMs = Date.now() - created.getTime();
+      const diffMins = Math.floor(diffMs / 60000);
+      const diffHours = Math.floor(diffMins / 60);
+      const diffDays = Math.floor(diffHours / 24);
+
+      if (diffMins < 1) return 'Just now';
+      if (diffMins < 60) return `${diffMins}m ago`;
+      if (diffHours < 24) return `${diffHours}h ago`;
+      return `${diffDays}d ago`;
+    } catch (e) {
+      return 'Just now';
+    }
+  };
+
+  const safeFormatDate = (dateStr?: string, offsetMs = 0) => {
+    if (!dateStr) return 'Date pending';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) {
+        return 'Date pending';
+      }
+      const withOffset = new Date(d.getTime() + offsetMs);
+      return withOffset.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    } catch (e) {
+      return 'Date pending';
+    }
+  };
+
+  // Click handler to load profile of clicked user
+  const handleUserClick = async (userId: string, defaultName: string, defaultAvatar?: string) => {
+    setClickedUser({
+      uid: userId,
+      displayName: defaultName,
+      photoURL: defaultAvatar || ''
+    });
+    setViewingProfileModal(true);
+    
+    try {
+      const userDoc = await getDoc(doc(db, 'users', userId));
+      if (userDoc.exists()) {
+        const data = userDoc.data();
+        setClickedUser({
+          uid: userId,
+          displayName: data.displayName || defaultName,
+          photoURL: data.photoURL || defaultAvatar || '',
+          points: data.points || 0,
+          issuesReportedCount: data.issuesReportedCount || 0,
+          issuesResolvedCount: data.issuesResolvedCount || 0
+        });
+      }
+    } catch (err) {
+      console.warn("Could not load user profile details:", err);
+    }
+  };
+
+  // Handler to delete a reported issue
+  const handleDeleteIssue = async () => {
+    if (!user || !selectedIssue) return;
+    if (selectedIssue.reporterId !== user.uid) {
+      alert("You can only delete issues that you reported.");
+      return;
+    }
+    if (!window.confirm("Are you sure you want to delete this issue? This cannot be undone.")) {
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'issues', selectedIssue.id));
+      onSelectIssue(null);
+      setShowOptionsMenu(false);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `issues/${selectedIssue.id}`);
+    }
+  };
 
   // Listen to comments on the selected issue in real-time
   useEffect(() => {
@@ -364,15 +459,44 @@ export default function IssuesView({ user, issues, selectedIssue, onSelectIssue 
           className="w-96 bg-white dark:bg-zinc-900 border-l border-gray-100 dark:border-zinc-800 flex flex-col h-screen shrink-0 relative shadow-2xl z-20"
         >
           {/* Details header block */}
-          <div className="p-5 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
+          <div className="p-5 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between shrink-0 relative">
             <h2 className="text-sm font-bold text-gray-800 dark:text-zinc-200 uppercase tracking-wider">Issue Details</h2>
-            <button 
-              id="close-details-panel-btn"
-              onClick={() => onSelectIssue(null)}
-              className="p-1.5 bg-gray-50 dark:bg-zinc-950 border border-gray-100 dark:border-zinc-800 text-gray-400 hover:text-gray-600 dark:hover:text-zinc-200 rounded-lg"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              {/* Functional Three Dot Button for Deleting reported issues */}
+              {user && selectedIssue.reporterId === user.uid && (
+                <div className="relative">
+                  <button
+                    id="three-dot-options-btn"
+                    onClick={() => setShowOptionsMenu(!showOptionsMenu)}
+                    className="p-1.5 bg-gray-50 hover:bg-gray-100 dark:bg-zinc-950 dark:hover:bg-zinc-800/80 border border-gray-100 dark:border-zinc-800 text-gray-500 hover:text-gray-800 dark:text-zinc-400 dark:hover:text-zinc-200 rounded-lg transition-all"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+
+                  {/* Dropdown options */}
+                  {showOptionsMenu && (
+                    <div className="absolute right-0 mt-2 w-40 bg-white dark:bg-zinc-900 border border-gray-150 dark:border-zinc-800 rounded-xl shadow-xl z-50 py-1.5 animate-in fade-in slide-in-from-top-1 duration-100">
+                      <button
+                        id="delete-issue-action-btn"
+                        onClick={handleDeleteIssue}
+                        className="w-full text-left px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 flex items-center gap-2 transition-all"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete Issue
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button 
+                id="close-details-panel-btn"
+                onClick={() => onSelectIssue(null)}
+                className="p-1.5 bg-gray-50 dark:bg-zinc-950 border border-gray-100 dark:border-zinc-800 text-gray-400 hover:text-gray-600 dark:hover:text-zinc-200 rounded-lg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Details main body scroll container */}
@@ -383,7 +507,7 @@ export default function IssuesView({ user, issues, selectedIssue, onSelectIssue 
                   {selectedIssue.severity} Priority
                 </span>
                 <span className="text-[10px] font-bold text-gray-400 flex items-center gap-1">
-                  <Calendar className="h-3 w-3" /> Reported 2 hrs ago
+                  <Calendar className="h-3 w-3" /> Reported {getRelativeTime(selectedIssue.createdAt)}
                 </span>
               </div>
               <h3 className="text-base font-black text-gray-900 dark:text-white mt-2 leading-snug">
@@ -467,6 +591,35 @@ export default function IssuesView({ user, issues, selectedIssue, onSelectIssue 
                   <p className="text-[10px] text-gray-400 text-center font-medium">Drag the center dial to slide between Before and After views</p>
                 </div>
 
+                {/* Clickable Reporter Card */}
+                <div 
+                  onClick={() => {
+                    if (onUserClick && selectedIssue.reporterId) {
+                      onUserClick(selectedIssue.reporterId);
+                    } else {
+                      handleUserClick(selectedIssue.reporterId, selectedIssue.reporterName || 'Anonymous Citizen', selectedIssue.reporterAvatar);
+                    }
+                  }}
+                  className="p-3 bg-gray-50 hover:bg-gray-100 dark:bg-zinc-950 dark:hover:bg-zinc-900/40 rounded-xl border border-gray-100 dark:border-zinc-800/80 flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-98"
+                >
+                  <div className="flex items-center gap-3">
+                    <img 
+                      src={selectedIssue.reporterAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedIssue.reporterId}`}
+                      alt={selectedIssue.reporterName || 'Citizen'}
+                      className="h-9 w-9 rounded-full bg-white border border-gray-100 object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div>
+                      <span className="text-[9px] text-gray-400 dark:text-zinc-500 block uppercase tracking-wider font-bold">Reporter</span>
+                      <span className="text-xs font-bold text-gray-800 dark:text-zinc-200 block">{selectedIssue.reporterName || 'Anonymous Citizen'}</span>
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1 bg-blue-50 dark:bg-blue-950/20 px-2 py-1 rounded-lg">
+                    <span>View Profile</span>
+                    <ChevronRight className="h-3 w-3" />
+                  </div>
+                </div>
+
                 {/* AI Analysis Details */}
                 <div className="p-3.5 bg-blue-50/40 dark:bg-blue-950/10 border border-blue-100 dark:border-blue-900/30 rounded-xl space-y-2">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">
@@ -523,33 +676,68 @@ export default function IssuesView({ user, issues, selectedIssue, onSelectIssue 
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Status Timeline Log</span>
                 <div className="relative border-l-2 border-gray-100 dark:border-zinc-800 pl-4 space-y-6">
                   
+                  {/* Reported Event */}
                   <div className="relative">
                     <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-blue-500 ring-4 ring-blue-500/15"></div>
                     <span className="block text-[10px] font-bold text-blue-500 uppercase tracking-widest leading-none">Reported</span>
                     <span className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mt-1.5">Logged in database by citizen reporter</span>
-                    <span className="text-[10px] text-gray-400 mt-1 block">2 hours ago</span>
+                    <span className="text-[10px] text-gray-400 mt-1 block">
+                      {safeFormatDate(selectedIssue.createdAt)} ({getRelativeTime(selectedIssue.createdAt)})
+                    </span>
                   </div>
 
+                  {/* AI Classified Event */}
                   <div className="relative">
                     <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-purple-500 ring-4 ring-purple-500/15"></div>
                     <span className="block text-[10px] font-bold text-purple-500 uppercase tracking-widest leading-none">AI Classified</span>
                     <span className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mt-1.5">Categorized by Gemini model analyzer</span>
-                    <span className="text-[10px] text-gray-400 mt-1 block">2 hours ago</span>
+                    <span className="text-[10px] text-gray-400 mt-1 block">
+                      {safeFormatDate(selectedIssue.createdAt, 15000)}
+                    </span>
                   </div>
 
-                  <div className="relative">
-                    <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-amber-500 ring-4 ring-amber-500/15"></div>
-                    <span className="block text-[10px] font-bold text-amber-500 uppercase tracking-widest leading-none">Verified</span>
-                    <span className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mt-1.5">Validated by 18 community citizens</span>
-                    <span className="text-[10px] text-gray-400 mt-1 block">1 hour ago</span>
-                  </div>
+                  {/* Verified Event */}
+                  {selectedIssue.verificationsCount > 0 && (
+                    <div className="relative">
+                      <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-amber-500 ring-4 ring-amber-500/15"></div>
+                      <span className="block text-[10px] font-bold text-amber-500 uppercase tracking-widest leading-none">Verified</span>
+                      <span className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mt-1.5">
+                        Validated and upvoted by {selectedIssue.verificationsCount} community citizens
+                      </span>
+                      <span className="text-[10px] text-gray-400 mt-1 block">
+                        {safeFormatDate(selectedIssue.createdAt, 1800000)}
+                      </span>
+                    </div>
+                  )}
 
-                  <div className="relative">
-                    <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-orange-500 ring-4 ring-orange-500/15 animate-pulse"></div>
-                    <span className="block text-[10px] font-bold text-orange-500 uppercase tracking-widest leading-none">In Progress</span>
-                    <span className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mt-1.5">Assigned to {selectedIssue.assignedTo || 'BBMP Maintenance'}</span>
-                    <span className="text-[10px] text-gray-400 mt-1 block">45 minutes ago</span>
-                  </div>
+                  {/* In Progress Event */}
+                  {(selectedIssue.status === 'In Progress' || selectedIssue.status === 'Resolved') && (
+                    <div className="relative">
+                      <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-orange-500 ring-4 ring-orange-500/15"></div>
+                      <span className="block text-[10px] font-bold text-orange-500 uppercase tracking-widest leading-none">In Progress</span>
+                      <span className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mt-1.5">
+                        Work assigned to {selectedIssue.assignedTo || 'Local Municipal Service Team'}
+                      </span>
+                      <span className="text-[10px] text-gray-400 mt-1 block">
+                        {safeFormatDate(selectedIssue.createdAt, 3600000)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Resolved Event */}
+                  {selectedIssue.status === 'Resolved' && (
+                    <div className="relative">
+                      <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15 animate-pulse"></div>
+                      <span className="block text-[10px] font-bold text-emerald-500 uppercase tracking-widest leading-none">Resolved</span>
+                      <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-200 block mt-1.5">
+                        Marked as resolved. Cleaned, repaired, and inspected!
+                      </span>
+                      <span className="text-[10px] text-gray-400 mt-1 block">
+                        {safeFormatDate(selectedIssue.updatedAt || selectedIssue.createdAt)}
+                      </span>
+                    </div>
+                  )}
+
                 </div>
               </div>
             )}
@@ -563,16 +751,21 @@ export default function IssuesView({ user, issues, selectedIssue, onSelectIssue 
                 <div className="space-y-4 max-h-[220px] overflow-y-auto pr-1 scrollbar-thin">
                   {comments.length > 0 ? (
                     comments.map((cmt) => (
-                      <div key={cmt.id} className="flex gap-2.5 items-start">
+                      <div 
+                        key={cmt.id} 
+                        onClick={() => handleUserClick(cmt.userId, cmt.userName, cmt.userAvatar)}
+                        className="flex gap-2.5 items-start cursor-pointer group"
+                      >
                         <img 
                           src={cmt.userAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${cmt.userId}`} 
                           alt={cmt.userName} 
-                          className="h-7 w-7 rounded-full bg-white border border-gray-100 dark:border-zinc-800"
+                          className="h-7 w-7 rounded-full bg-white border border-gray-100 dark:border-zinc-800 transition-transform group-hover:scale-105 object-cover"
+                          referrerPolicy="no-referrer"
                         />
-                        <div className="flex-1 bg-gray-50 dark:bg-zinc-950 p-2.5 rounded-xl border border-gray-100 dark:border-zinc-800/80 text-xs text-gray-700 dark:text-zinc-300">
+                        <div className="flex-1 bg-gray-50 dark:bg-zinc-950 p-2.5 rounded-xl border border-gray-100 dark:border-zinc-800/80 text-xs text-gray-700 dark:text-zinc-300 transition-colors group-hover:bg-gray-100/50 dark:group-hover:bg-zinc-900">
                           <div className="flex items-center justify-between font-bold text-[10px] text-gray-400 mb-1 leading-none">
-                            <span>{cmt.userName}</span>
-                            <span>Just now</span>
+                            <span className="group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{cmt.userName}</span>
+                            <span>{getRelativeTime(cmt.createdAt)}</span>
                           </div>
                           <p className="font-semibold leading-relaxed">{cmt.text}</p>
                         </div>
@@ -606,6 +799,124 @@ export default function IssuesView({ user, issues, selectedIssue, onSelectIssue 
               </div>
             )}
 
+          </div>
+        </div>
+      )}
+
+      {/* USER PROFILE DETAIL DIALOG MODAL */}
+      {viewingProfileModal && clickedUser && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl w-full max-w-md border border-gray-150 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden max-h-[85vh] animate-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="p-5 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between bg-gray-50/50 dark:bg-zinc-950/20">
+              <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Citizen Profile Card</span>
+              <button
+                id="close-profile-modal-btn"
+                onClick={() => {
+                  setViewingProfileModal(false);
+                  setClickedUser(null);
+                }}
+                className="p-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700/80 text-gray-500 dark:text-zinc-300 rounded-xl transition-all"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-6 overflow-y-auto space-y-6 scrollbar-thin">
+              {/* Profile Bio block */}
+              <div className="flex items-center gap-4">
+                <img
+                  src={clickedUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${clickedUser.uid}`}
+                  alt={clickedUser.displayName}
+                  className="h-16 w-16 rounded-full bg-blue-50 border-2 border-blue-500 shadow-md object-cover"
+                  referrerPolicy="no-referrer"
+                />
+                <div>
+                  <h3 className="text-lg font-black text-gray-900 dark:text-white leading-tight">
+                    {clickedUser.displayName}
+                  </h3>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400 text-[10px] font-black uppercase tracking-wider rounded-md">
+                      LVL {Math.floor((clickedUser.points || 0) / 100) + 1} Citizen
+                    </span>
+                    <span className="text-xs font-semibold text-gray-400">
+                      {clickedUser.points || 0} Total XP
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Citizen Stats Cards Grid */}
+              <div className="grid grid-cols-2 gap-3.5">
+                <div className="bg-gray-50 dark:bg-zinc-950 p-3 rounded-2xl border border-gray-100 dark:border-zinc-800">
+                  <span className="text-[9px] text-gray-400 block uppercase tracking-wider font-extrabold">Issues Logged</span>
+                  <span className="text-xl font-black text-gray-800 dark:text-zinc-200 block mt-1">
+                    {clickedUser.issuesReportedCount !== undefined ? clickedUser.issuesReportedCount : issues.filter(i => i.reporterId === clickedUser.uid).length}
+                  </span>
+                </div>
+                <div className="bg-gray-50 dark:bg-zinc-950 p-3 rounded-2xl border border-gray-100 dark:border-zinc-800">
+                  <span className="text-[9px] text-gray-400 block uppercase tracking-wider font-extrabold">Issues Resolved</span>
+                  <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 block mt-1">
+                    {clickedUser.issuesResolvedCount || 0}
+                  </span>
+                </div>
+              </div>
+
+              {/* Progress Bar to next level */}
+              <div className="space-y-1.5 bg-gray-50/50 dark:bg-zinc-950/40 p-4 rounded-2xl border border-gray-100 dark:border-zinc-800/80">
+                <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  <span>Level Progress</span>
+                  <span>{(clickedUser.points || 0) % 100} / 100 XP</span>
+                </div>
+                <div className="h-2 w-full bg-gray-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 rounded-full transition-all duration-500"
+                    style={{ width: `${(clickedUser.points || 0) % 100}%` }}
+                  ></div>
+                </div>
+              </div>
+
+              {/* Reported Issues List */}
+              <div className="space-y-3">
+                <span className="text-xs font-extrabold text-gray-400 uppercase tracking-widest block">Issues Reported by this Citizen</span>
+                <div className="space-y-2.5 max-h-[220px] overflow-y-auto pr-1 scrollbar-thin">
+                  {issues.filter(i => i.reporterId === clickedUser.uid).length > 0 ? (
+                    issues.filter(i => i.reporterId === clickedUser.uid).map((issue) => (
+                      <div
+                        id={`profile-issue-${issue.id}`}
+                        key={issue.id}
+                        onClick={() => {
+                          onSelectIssue(issue);
+                          setViewingProfileModal(false);
+                          setClickedUser(null);
+                        }}
+                        className="p-3 bg-gray-50 hover:bg-gray-100 dark:bg-zinc-950 dark:hover:bg-zinc-900/50 border border-gray-100 dark:border-zinc-800/80 rounded-xl flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-98"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={issue.imageBefore}
+                            alt={issue.title}
+                            className="h-8 w-8 rounded-lg object-cover shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold text-gray-800 dark:text-zinc-200 block truncate leading-tight">{issue.title}</span>
+                            <span className="text-[10px] text-gray-400 block truncate mt-0.5">{issue.locationName}</span>
+                          </div>
+                        </div>
+                        <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md shrink-0 ${getStatusStyle(issue.status)}`}>
+                          {issue.status}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-6 text-xs text-gray-400 font-bold bg-gray-50 dark:bg-zinc-950/20 rounded-xl">
+                      No reported issues found for this citizen.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

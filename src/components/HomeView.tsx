@@ -48,64 +48,105 @@ export default function HomeView({
   language
 }: HomeViewProps) {
   const [showActiveCard, setShowActiveCard] = useState(true);
-  const [purging, setPurging] = useState(false);
-  const [purgeSuccess, setPurgeSuccess] = useState(false);
-  const [purgeError, setPurgeError] = useState<string | null>(null);
 
-  const handlePurgeDatabase = async () => {
-    if (!window.confirm("Are you absolutely sure? This will permanently delete all mock issues, alerts, feed posts, volunteer events, and reset your score to 0 to start fresh.")) {
-      return;
-    }
+  // Real weather state
+  const [weatherData, setWeatherData] = useState<{
+    current: {
+      temp: number;
+      feelsLike: number;
+      humidity: number;
+      windSpeed: number;
+      desc: string;
+      icon: string;
+      code: number;
+    };
+    daily: Array<{
+      date: string;
+      tempMax: number;
+      tempMin: number;
+      desc: string;
+      icon: string;
+    }>;
+  } | null>(null);
+  const [showWeatherModal, setShowWeatherModal] = useState(false);
 
-    setPurging(true);
-    setPurgeSuccess(false);
-    setPurgeError(null);
-
-    const collectionsToPurge = ['issues', 'feed_posts', 'volunteer_events', 'alerts'];
-    const failures: string[] = [];
-    let deletedCount = 0;
-    
-    for (const colName of collectionsToPurge) {
-      try {
-        const querySnapshot = await getDocs(collection(db, colName));
-        for (const docSnap of querySnapshot.docs) {
-          try {
-            await deleteDoc(doc(db, colName, docSnap.id));
-            deletedCount++;
-          } catch (delErr: any) {
-            failures.push(`Delete ${colName}/${docSnap.id}: ${delErr.message || delErr}`);
-          }
-        }
-      } catch (getErr: any) {
-        failures.push(`Fetch ${colName}: ${getErr.message || getErr}`);
-      }
-    }
-
-    // Reset points
-    if (user && onUpdateProfile) {
-      try {
-        const userRef = doc(db, 'users', user.uid);
-        const resetFields = {
-          points: 0,
-          issuesReportedCount: 0,
-          issuesResolvedCount: 0,
-          updatedAt: new Date().toISOString()
-        };
-        await updateDoc(userRef, resetFields);
-        onUpdateProfile(resetFields);
-      } catch (userErr: any) {
-        failures.push(`Reset User Score: ${userErr.message || userErr}`);
-      }
-    }
-
-    if (failures.length > 0) {
-      setPurgeError(`Purged ${deletedCount} docs, but some errors occurred:\n` + failures.join('\n'));
-    } else {
-      setPurgeSuccess(true);
-      setTimeout(() => setPurgeSuccess(false), 5000);
-    }
-    setPurging(false);
+  const mapWeatherCode = (code: number): { desc: string; icon: string } => {
+    if (code === 0) return { desc: 'Clear Sky', icon: '☀️' };
+    if (code === 1 || code === 2 || code === 3) return { desc: 'Partly Cloudy', icon: '🌤️' };
+    if (code === 45 || code === 48) return { desc: 'Foggy', icon: '🌫️' };
+    if (code >= 51 && code <= 55) return { desc: 'Drizzle', icon: '🌧️' };
+    if (code >= 61 && code <= 65) return { desc: 'Rainy', icon: '🌧️' };
+    if (code >= 71 && code <= 77) return { desc: 'Snowy', icon: '❄️' };
+    if (code >= 80 && code <= 82) return { desc: 'Showers', icon: '🌦️' };
+    if (code >= 95) return { desc: 'Thunderstorm', icon: '⛈️' };
+    return { desc: 'Cloudy', icon: '☁️' };
   };
+
+  useEffect(() => {
+    let active = true;
+    const fetchWeather = async () => {
+      const lat = userLocation?.lat || 12.9716;
+      const lng = userLocation?.lng || 77.5946;
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto`);
+        if (!res.ok) throw new Error('Weather API error');
+        const data = await res.json();
+        if (!active) return;
+
+        const currentMap = mapWeatherCode(data.current.weather_code);
+        const mappedDaily = data.daily.time.slice(0, 3).map((timeStr: string, idx: number) => {
+          const code = data.daily.weather_code[idx];
+          const mapped = mapWeatherCode(code);
+          const dateObj = new Date(timeStr);
+          const dayName = dateObj.toLocaleDateString(language === 'en' ? 'en-US' : undefined, { weekday: 'short' });
+          return {
+            date: dayName,
+            tempMax: Math.round(data.daily.temperature_2m_max[idx]),
+            tempMin: Math.round(data.daily.temperature_2m_min[idx]),
+            desc: mapped.desc,
+            icon: mapped.icon
+          };
+        });
+
+        setWeatherData({
+          current: {
+            temp: Math.round(data.current.temperature_2m),
+            feelsLike: Math.round(data.current.apparent_temperature),
+            humidity: data.current.relative_humidity_2m,
+            windSpeed: Math.round(data.current.wind_speed_10m),
+            desc: currentMap.desc,
+            icon: currentMap.icon,
+            code: data.current.weather_code
+          },
+          daily: mappedDaily
+        });
+      } catch (err) {
+        console.warn("Failed to fetch live weather, using fallback default:", err);
+        if (active) {
+          setWeatherData({
+            current: {
+              temp: 28,
+              feelsLike: 30,
+              humidity: 65,
+              windSpeed: 12,
+              desc: 'Partly Cloudy',
+              icon: '🌤️',
+              code: 2
+            },
+            daily: [
+              { date: 'Today', tempMax: 30, tempMin: 22, desc: 'Partly Cloudy', icon: '🌤️' },
+              { date: 'Tomorrow', tempMax: 31, tempMin: 23, desc: 'Scattered Showers', icon: '🌦️' },
+              { date: 'Fri', tempMax: 29, tempMin: 21, desc: 'Thunderstorm', icon: '⛈️' }
+            ]
+          });
+        }
+      }
+    };
+
+    fetchWeather();
+    return () => { active = false; };
+  }, [userLocation, language]);
+
   const [mapType, setMapType] = useState<'standard' | 'heatmap'>('standard');
   const [mapZoom, setMapZoom] = useState(14);
   
@@ -308,20 +349,42 @@ export default function HomeView({
 
         {/* Weather widget and alerts bell */}
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-3 bg-white dark:bg-zinc-900 px-4 py-2 rounded-2xl border border-gray-100 dark:border-zinc-800 shadow-sm">
-            <div className="text-right">
-              <span className="block text-sm font-bold text-gray-800 dark:text-zinc-100 leading-tight">28°C</span>
-              <span className="text-[10px] font-medium text-gray-400 dark:text-zinc-500">Partly Cloudy, {userLocation?.city || 'Ranchi'}</span>
-            </div>
-            <div className="h-8 w-8 bg-amber-50 dark:bg-amber-950/40 rounded-xl flex items-center justify-center text-amber-500">
-              <span className="text-lg">🌤️</span>
-            </div>
-          </div>
+          <button
+            id="weather-widget-btn"
+            onClick={() => setShowWeatherModal(true)}
+            className="flex items-center gap-3 clay-btn-secondary px-4 py-2 text-left transition-all"
+          >
+            {weatherData ? (
+              <>
+                <div className="text-right">
+                  <span className="block text-sm font-black text-gray-900 dark:text-zinc-100 leading-tight">
+                    {weatherData.current.temp}°C
+                  </span>
+                  <span className="text-[10px] font-bold text-gray-500 dark:text-zinc-400 block mt-0.5 max-w-[130px] truncate">
+                    {weatherData.current.desc}, {userLocation?.city || 'Bengaluru'}
+                  </span>
+                </div>
+                <div className="h-8 w-8 bg-blue-50 dark:bg-zinc-850 rounded-xl flex items-center justify-center text-lg shadow-sm">
+                  {weatherData.current.icon}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-right">
+                  <span className="block text-xs font-bold text-gray-400 animate-pulse">Loading...</span>
+                  <span className="text-[9px] font-semibold text-gray-400 block mt-0.5">{userLocation?.city || 'Bengaluru'}</span>
+                </div>
+                <div className="h-8 w-8 bg-gray-50 dark:bg-zinc-800 rounded-xl flex items-center justify-center animate-pulse">
+                  🌤️
+                </div>
+              </>
+            )}
+          </button>
 
           <button
             id="notifications-bell-btn"
             onClick={onNavigateToAlerts}
-            className="h-10 w-10 bg-white dark:bg-zinc-900 rounded-2xl border border-gray-100 dark:border-zinc-800 shadow-sm flex items-center justify-center text-gray-600 dark:text-zinc-300 hover:bg-gray-50 dark:hover:bg-zinc-800 transition-all relative"
+            className="h-10 w-10 clay-btn-secondary flex items-center justify-center transition-all relative"
           >
             <Bell className="h-5 w-5" />
             {urgentIssuesCount > 0 && (
@@ -332,55 +395,6 @@ export default function HomeView({
           </button>
         </div>
       </header>
-
-      {/* Developer Environment Mock Data Banner */}
-      {(issues.length > 0 || (user?.points && user.points > 0)) && (
-        <div className="bg-amber-50 dark:bg-amber-950/15 border border-amber-200 dark:border-amber-900/30 p-4 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
-          <div className="flex items-start gap-3">
-            <div className="h-9 w-9 bg-amber-100 dark:bg-amber-950/50 rounded-xl flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
-              <Database className="h-5 w-5" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-xs font-bold text-amber-800 dark:text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
-                <Sparkles className="h-4 w-4" /> Development / Demo Mode Active
-              </h4>
-              <p className="text-[11px] text-amber-700/80 dark:text-zinc-400 leading-relaxed max-w-2xl font-medium">
-                The dashboard is showing <strong>{issues.length} mock reports</strong> and <strong>{user?.points || 0} user points</strong> from previous testing. Since the app is in development, you can instantly wipe this mock data to start with a completely clean slate.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2.5 self-start md:self-auto shrink-0">
-            <button
-              onClick={handlePurgeDatabase}
-              disabled={purging}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:bg-amber-800 text-white font-extrabold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow"
-            >
-              {purging ? (
-                <>
-                  <span className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                  Purging...
-                </>
-              ) : (
-                <>
-                  <Trash2 className="h-3.5 w-3.5" /> Wipe Database & Start Fresh
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {purgeSuccess && (
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-100 dark:border-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold rounded-2xl text-center">
-          ✓ Success! Database fully purged. Your score has been reset to 0, and all mock-up issues have been successfully cleared!
-        </div>
-      )}
-
-      {purgeError && (
-        <div className="p-3 bg-red-50 dark:bg-red-950/25 border border-red-100 dark:border-red-900/30 text-red-600 dark:text-red-400 text-xs font-bold rounded-2xl">
-          ❌ Failed to purge: {purgeError}
-        </div>
-      )}
 
       {/* KPI stats dashboard cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -611,6 +625,94 @@ export default function HomeView({
           )}
         </div>
       </section>
+
+      {/* Interactive Weather details modal */}
+      {showWeatherModal && weatherData && (
+        <div 
+          id="weather-details-modal"
+          className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-all"
+        >
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-gray-100 dark:border-zinc-800 shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between bg-gradient-to-r from-blue-50 to-indigo-50/30 dark:from-zinc-950 dark:to-zinc-900">
+              <div>
+                <h3 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                  <span>🌦️ Local Weather Report</span>
+                </h3>
+                <p className="text-[11px] text-gray-400 dark:text-zinc-500 mt-0.5 font-semibold">
+                  Live data for {userLocation?.city || 'Bengaluru'} ({userLocation?.lat.toFixed(4) || '12.9716'}, {userLocation?.lng.toFixed(4) || '77.5946'})
+                </p>
+              </div>
+              <button 
+                id="close-weather-modal-btn"
+                onClick={() => setShowWeatherModal(false)}
+                className="p-1.5 bg-white dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 rounded-xl text-gray-500 hover:text-gray-800 dark:text-zinc-400 dark:hover:text-zinc-200 border border-gray-100 dark:border-zinc-700 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Current Condition Big Card */}
+            <div className="p-6 text-center space-y-3">
+              <span className="text-6xl filter drop-shadow-md block leading-none">{weatherData.current.icon}</span>
+              <div className="space-y-1">
+                <span className="text-5xl font-black text-gray-900 dark:text-white leading-tight block">
+                  {weatherData.current.temp}°C
+                </span>
+                <span className="text-sm font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/20 px-3 py-1 rounded-full inline-block">
+                  {weatherData.current.desc}
+                </span>
+              </div>
+            </div>
+
+            {/* Weather Metrics Grid */}
+            <div className="px-6 pb-6 grid grid-cols-3 gap-3">
+              <div className="bg-gray-50/50 dark:bg-zinc-950/40 border border-gray-100 dark:border-zinc-800/80 p-3 rounded-2xl text-center space-y-1">
+                <span className="text-[10px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider block">Feels Like</span>
+                <span className="text-sm font-black text-gray-800 dark:text-zinc-200">{weatherData.current.feelsLike}°C</span>
+              </div>
+              <div className="bg-gray-50/50 dark:bg-zinc-950/40 border border-gray-100 dark:border-zinc-800/80 p-3 rounded-2xl text-center space-y-1">
+                <span className="text-[10px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider block">Humidity</span>
+                <span className="text-sm font-black text-gray-800 dark:text-zinc-200">{weatherData.current.humidity}%</span>
+              </div>
+              <div className="bg-gray-50/50 dark:bg-zinc-950/40 border border-gray-100 dark:border-zinc-800/80 p-3 rounded-2xl text-center space-y-1">
+                <span className="text-[10px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider block">Wind Speed</span>
+                <span className="text-sm font-black text-gray-800 dark:text-zinc-200">{weatherData.current.windSpeed} km/h</span>
+              </div>
+            </div>
+
+            {/* 3-Day Forecast Section */}
+            <div className="px-6 pb-6 border-t border-gray-100 dark:border-zinc-800/80 pt-5 space-y-3">
+              <h4 className="text-[11px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">3-Day Local Forecast</h4>
+              <div className="space-y-2.5">
+                {weatherData.daily.map((day, idx) => (
+                  <div 
+                    key={idx} 
+                    className="flex items-center justify-between p-2.5 bg-gray-50/30 dark:bg-zinc-950/20 border border-gray-100/50 dark:border-zinc-800/50 rounded-xl"
+                  >
+                    <span className="text-xs font-bold text-gray-700 dark:text-zinc-300 w-16">{day.date}</span>
+                    <div className="flex items-center gap-2 flex-1 justify-center">
+                      <span className="text-base">{day.icon}</span>
+                      <span className="text-[10px] font-bold text-gray-500 dark:text-zinc-400">{day.desc}</span>
+                    </div>
+                    <div className="text-right text-xs font-black text-gray-800 dark:text-zinc-200">
+                      <span>{day.tempMax}°</span>
+                      <span className="text-gray-400 dark:text-zinc-500 font-bold ml-1.5">{day.tempMin}°</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Modal Footer Info */}
+            <div className="p-4 bg-gray-50 dark:bg-zinc-950 border-t border-gray-100 dark:border-zinc-800 text-center">
+              <p className="text-[9px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">
+                Powered by Open-Meteo • Privacy-First Weather Engine
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
